@@ -181,6 +181,17 @@ function periodCard(d) {
   });
 }
 
+function recentCard(d) {
+  return card("Last 24 and 48 hours", "wide", d.recent, ({ windows, videos }) => [
+    el("div", { class: "tiles" }, ...windows.map((w) => el("div", {}, el("p", { class: "small muted" }, `Views, last ${w.hours} hours`),
+      el("p", { class: "value" }, num(w.views)),
+      el("p", { class: "small muted" }, w.complete ? `Measured over ${w.covers_hours} hours`
+        : `${has(w.views) ? `Only ${w.covers_hours} hours so far` : "Counting has just started"}. Full figure from ${moment(w.ready_at)}`)))),
+    videos.length ? el("div", { class: "gap" }, table([["Video", link, true], ["24 hours", (v) => num(v.h24)], ["48 hours", (v) => num(v.h48)]], videos.slice(0, 5))) : null,
+    el("p", { class: "note" }, "Worked out from YouTube's public view totals, which the dashboard notes once an hour while it runs. The figures below come from YouTube Analytics, which runs 2 to 3 days behind."),
+  ]);
+}
+
 const TRENDS = { engagedViews: ["Engaged views", num], views: ["Views", num], estimatedMinutesWatched: ["Watch time", hours],
   subscribersGained: ["Subscribers gained", num] };
 let trend = "engagedViews";
@@ -307,7 +318,7 @@ function render(d) {
         el("div", {}, el("p", { class: "small muted" }, name), el("p", { class: "value" }, num(v)))))),
     card("Next releases", "one", d.uploads, (u) => (u.scheduled.length ? el("ul", {}, ...u.scheduled.map((v) =>
       el("li", {}, el("div", {}, link(v)), el("div", { class: "small muted" }, moment(v.scheduled_for))))) : el("p", { class: "muted" }, "Nothing is scheduled."))),
-    periodCard(d), dailyCard(d),
+    recentCard(d), periodCard(d), dailyCard(d),
     card("Top videos this period", "wide", d.top_videos, (x) => (x.period.rows.length ? table([["Video", (r) => r.title, true],
       ["Views", (r) => num(r.views)], ["Engaged views", (r) => num(r.engagedViews)], ["Watch time", (r) => hours(r.estimatedMinutesWatched)],
       ["Average watched", (r) => pct(r.averageViewPercentage)], ["Subscribers", (r) => num(r.subscribersGained)], ["Likes", (r) => num(r.likes)]],

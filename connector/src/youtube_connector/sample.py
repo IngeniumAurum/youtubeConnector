@@ -56,6 +56,16 @@ def list_videos(limit=25, page_token=None):
     return {"videos": rows[first:first + limit], "next_page_token": str(first + limit) if more else None}
 
 
+def history(now):
+    """Notes from 24 and 48 hours ago, in the shape that `recent.load` returns."""
+    today, notes = date.today(), []
+    for ago in (2, 1):
+        views = {v[0]: _lifetime(v)["views"] - _total(_cells([v], today - timedelta(days=ago), today - timedelta(days=1)))["views"]
+                 for v in VIDEOS}
+        notes.append({"at": now - timedelta(days=ago), "views": views})
+    return notes
+
+
 def analytics(report="overview", start_date=None, end_date=None, video_id=None, compare_previous=False):
     start, end = date.fromisoformat(start_date), date.fromisoformat(end_date)
     out = {"report": report, "notes": [],
