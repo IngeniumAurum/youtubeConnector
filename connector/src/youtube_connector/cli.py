@@ -1,4 +1,4 @@
-"""Command line: sign in, check, and run the server."""
+"""Command line: sign in, check, run the server and open the dashboard."""
 import argparse
 import json
 import sys
@@ -20,6 +20,10 @@ def main():
     sub.add_parser("check", help="test the connection")
     sub.add_parser("logout", help="delete the saved sign-in from this computer")
     sub.add_parser("config", help="print the settings for the Claude desktop app")
+    dash = sub.add_parser("dashboard", help="open the read-only dashboard in your browser")
+    dash.add_argument("--live", action="store_true", help="start with the real channel instead of sample data")
+    dash.add_argument("--port", type=int, default=8765)
+    dash.add_argument("--no-browser", action="store_true", help="only print the address")
     a = p.parse_args()
     try:
         if a.command in (None, "serve"):
@@ -35,6 +39,9 @@ def main():
         elif a.command == "logout":
             auth.token_path().unlink(missing_ok=True)
             print("Sign-in deleted from this computer. To remove access fully: https://myaccount.google.com/connections")
+        elif a.command == "dashboard":
+            from . import dashboard
+            dashboard.run("live" if a.live else "sample", a.port, not a.no_browser)
         elif a.command == "config":
             command = str(Path(sys.executable).parent / "youtube-connector")
             print(json.dumps({"mcpServers": {"youtube": {"command": command, "args": ["serve"]}}}, indent=2))
