@@ -107,15 +107,24 @@ def youtube_resume_upload(job_id: str) -> dict:
 
 
 @tool(WRITE)
+def youtube_cancel_upload(job_id: str) -> dict:
+    """Give up on an interrupted upload, for example because its release time has passed, so the file can be uploaded again
+    with new settings. It first checks that the video did not already reach YouTube. It never deletes a video."""
+    return uploads.cancel(job_id)
+
+
+@tool(WRITE)
 def youtube_update_video(video_id: str, title: str | None = None, description: str | None = None,
                          tags: list[str] | None = None, category_id: str | None = None, privacy: Privacy | None = None,
                          publish_at: str | None = None, made_for_kids: bool | None = None,
-                         contains_synthetic_media: bool | None = None, confirm: str | None = None) -> dict:
+                         contains_synthetic_media: bool | None = None, cancel_schedule: bool = False,
+                         confirm: str | None = None) -> dict:
     """Change a video that is already on YouTube. Fields left out stay as they are; tags replace the whole list. The first
     call returns before and after values with a confirm code. Call again with the code once the user approves. Changing
-    privacy, schedule or audience also needs contains_synthetic_media, from the user."""
+    privacy, schedule or audience also needs contains_synthetic_media, from the user. A scheduled video is already private:
+    to stop its release and keep it private, set cancel_schedule."""
     return api.update_video(video_id, title, description, tags, category_id, privacy, publish_at, made_for_kids,
-                            contains_synthetic_media, confirm)
+                            contains_synthetic_media, cancel_schedule, confirm)
 
 
 @tool(WRITE)

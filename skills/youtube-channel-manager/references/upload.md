@@ -19,7 +19,7 @@ Show file name, title, full description, tags, thumbnail, category, audience, sy
 **YouTube connector.** All settings go in one upload. The file must be on the computer that runs the connector.
 1. `youtube_upload` returns a preview and a `confirm` code, and sends nothing. Use this preview for step 2.
 2. After the yes, call it again with the same values and the code. If it returns a new preview, something changed: show it again. The code is not the approval; his yes is.
-3. Follow `youtube_upload_status`. If it says interrupted, use `youtube_resume_upload`, never a second upload.
+3. Follow `youtube_upload_status`. If it says interrupted, use `youtube_resume_upload`, never a second upload. If the release time has passed, use `youtube_cancel_upload`, get a new time from him, and upload again with a new preview.
 4. Schedule with privacy `private` plus `publish_at` including +05:30.
 5. When it says uploaded, check `youtube_video` until processing succeeds.
 
@@ -41,4 +41,4 @@ List only what applies: related video for Shorts, end screen, cards, Premiere, e
 
 ## Edit a live video
 
-Read the current values, show old and new side by side, and get a yes. With the connector, `youtube_update_video` returns that comparison and a `confirm` code first. Updates replace whole fields: a new tag list removes the old tags, so send the full list.
+Read the current values, show old and new side by side, and get a yes. With the connector, `youtube_update_video` returns that comparison and a `confirm` code first. Updates replace whole fields: a new tag list removes the old tags, so send the full list. To stop a scheduled release and keep the video private, use `cancel_schedule`; setting privacy to `private` alone does not stop it.

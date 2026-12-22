@@ -2,6 +2,7 @@ import asyncio
 import json
 import os
 import stat
+import threading
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -180,7 +181,7 @@ def test_through_mcp(google, episode):
     async def go():
         async with Client(server.server) as c:
             tools = {t.name: t for t in (await c.list_tools()).tools}
-            assert len(tools) == 12 and tools["youtube_channel"].annotations.read_only_hint
+            assert len(tools) == 13 and tools["youtube_channel"].annotations.read_only_hint
             need = tools["youtube_upload"].input_schema["required"]
             assert {"privacy", "made_for_kids", "contains_synthetic_media"} <= set(need)
             ok = await c.call_tool("youtube_upload", settings(episode))
@@ -188,3 +189,93 @@ def test_through_mcp(google, episode):
             bad = await c.call_tool("youtube_video", {"video_id": "nope"})
             assert bad.is_error and "cannot find" in bad.content[0].text
     asyncio.run(go())
+
+
+def scheduled(google):
+    google.add("s1", privacyStatus="private", publishAt="2099-01-05T00:00:00Z")
+
+
+def test_cancel_schedule_keeps_video_private(google):
+    scheduled(google)
+    args = {"cancel_schedule": True, "contains_synthetic_media": False}
+    out = api.update_video("s1", **args)
+    assert out["preview"]["before"]["publishAt"] and out["preview"]["after"]["publishAt"] is None
+    assert "goes_public_at" not in out["preview"] and google.writes() == []
+    api.update_video("s1", **args, confirm=out["confirm"])
+    sent = json.loads(google.writes()[0][3])["status"]
+    assert "publishAt" not in sent and sent["privacyStatus"] == "private"
+
+
+def test_existing_schedule_is_never_hidden(google):
+    scheduled(google)
+    same = api.update_video("s1", privacy="private")
+    assert same["status"] == "no_change" and same["scheduled_for"] and "cancel_schedule" in same["note"]
+    assert api.update_video("s1", title="New")["preview"]["goes_public_at"] == "2099-01-05T00:00:00Z"
+
+
+@pytest.mark.parametrize("over", [{"privacy": "public"}, {"publish_at": "2099-01-01T00:00:00Z"}])
+def test_cancel_schedule_refuses_contradictions(google, over):
+    scheduled(google)
+    with pytest.raises(ConnectorError, match="cancel_schedule"):
+        api.update_video("s1", cancel_schedule=True, contains_synthetic_media=False, **over)
+
+
+def test_private_files_survive_simultaneous_writes(google):
+    path, errors = auth.token_path(), []
+
+    def write(n):
+        try:
+            for _ in range(100):
+                auth.write_private(path, str(n) * 300)
+        except Exception as e:
+            errors.append(e)
+    threads = [threading.Thread(target=write, args=(n,)) for n in range(4)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert errors == [] and len(set(path.read_text())) == 1 and len(path.read_text()) == 300
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600 and list(path.parent.glob("*.tmp")) == []
+    assert list(path.parent.glob(".*.tmp")) == []
+
+
+def late_upload(google, episode):
+    """An interrupted upload whose release time has passed."""
+    google.drop_after = 512 * 1024
+    out = send(episode, publish_at=(datetime.now(timezone.utc) + timedelta(days=1)).isoformat())
+    google.drop_after = None
+    f = uploads._dir() / f"{out['job_id']}.json"
+    f.write_text(json.dumps({**json.loads(f.read_text()), "publish_at": "2020-01-01T00:00:00Z"}))
+    return out["job_id"]
+
+
+def test_late_upload_can_be_cancelled_and_sent_again(google, episode):
+    job = late_upload(google, episode)
+    with pytest.raises(ConnectorError, match="youtube_cancel_upload"):
+        uploads.resume(job)
+    assert "youtube_cancel_upload" in uploads.start(**settings(episode))["upload"]["next"]
+    assert uploads.cancel(job)["status"] == "cancelled"
+    assert uploads.resume(job)["status"] == "not_resumed"
+    google.received = b""
+    assert send(episode)["state"] == "uploaded" and google.sessions == 2
+
+
+def test_cancel_notices_a_video_that_arrived(google, episode):
+    job = late_upload(google, episode)
+    google.received = episode.read_bytes()
+    out = uploads.cancel(job)
+    assert out["status"] == "not_cancelled" and out["upload"]["video_id"] == "new1"
+    assert uploads.start(**settings(episode))["status"] == "already_exists"
+    assert uploads.resume(job)["status"] == "resumed"
+    uploads._threads[job].join(20)
+    assert uploads.status(job)["state"] == "uploaded" and google.sessions == 1
+
+
+def test_cancel_stops_when_youtube_cannot_answer(google, episode, monkeypatch):
+    job = late_upload(google, episode)
+    monkeypatch.setattr(google, "chunk", lambda body, headers: google.ok({}, 503))
+    with pytest.raises(ConnectorError, match="Nothing was cancelled"):
+        uploads.cancel(job)
+    assert uploads.status(job)["state"] == "interrupted"
+
+
+def test_finished_upload_cannot_be_cancelled(google, episode):
+    assert uploads.cancel(send(episode)["job_id"])["status"] == "not_cancelled"

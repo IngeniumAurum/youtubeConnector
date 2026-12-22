@@ -11,8 +11,15 @@ from datetime import datetime, timezone
 
 STAMP = re.compile(r"^\s*((?:\d{1,2}:)?\d{1,2}:\d{2})\b", re.M)
 
+ISO = re.compile(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?")
+
 
 def seconds(text):
+    """Read 9:05 or 1:02:03, or YouTube's own form, such as PT9M5S."""
+    iso = ISO.fullmatch(str(text))
+    if iso and any(iso.groups()):
+        d, h, m, s = (int(g or 0) for g in iso.groups())
+        return ((d * 24 + h) * 60 + m) * 60 + s
     total = 0
     for part in str(text).split(":"):
         total = total * 60 + int(part)
@@ -64,8 +71,14 @@ def check(p, now=None):
         elif any(g < 10 for g in gaps):
             err.append("A chapter is shorter than 10 seconds.")
         if p.get("duration"):
-            left = seconds(p["duration"]) - stamps[-1]
-            if left <= 0:
+            try:
+                left = seconds(p["duration"]) - stamps[-1]
+            except ValueError:
+                left = None
+                err.append("Duration must look like 9:05 or PT9M5S.")
+            if left is None:
+                pass
+            elif left <= 0:
                 err.append("The last chapter starts after the video ends.")
             elif left < 10:
                 err.append("The last chapter is shorter than 10 seconds.")

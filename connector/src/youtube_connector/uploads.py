@@ -74,8 +74,22 @@ def _public(job):
         "interrupted": "Call youtube_resume_upload. Do not start a new upload.",
         "uploaded": "Check youtube_video until processing has succeeded before saying that it is ready.",
         "failed": "Check youtube_list_videos before trying again, in case the video arrived.",
+        "cancelled": "Call youtube_upload to send the file again, with a new preview and approval.",
     }[job["state"]]
+    if job["state"] == "interrupted" and _too_late(job):
+        out["next"] = "The release time is too close or has passed. Call youtube_cancel_upload, then ask the user for a new time."
     return out
+
+
+def _too_late(job):
+    """True when the approved release time can no longer be met by a video that has not arrived yet."""
+    if not job.get("publish_at") or job["video_id"]:
+        return False
+    try:
+        rules.release_time(job["publish_at"])
+    except ConnectorError:
+        return True
+    return False
 
 
 def start(video_path, title, description, tags, category_id, privacy, made_for_kids, contains_synthetic_media,
@@ -111,7 +125,7 @@ def start(video_path, title, description, tags, category_id, privacy, made_for_k
     with _lock:
         if not allow_duplicate:
             for old in _all():
-                if old["file"] == file_id and old["state"] != "failed":
+                if old["file"] == file_id and old["state"] not in ("failed", "cancelled"):
                     return {"status": "already_exists", "upload": _public(old),
                             "note": "This file was already sent. Set allow_duplicate only if the user wants a second copy."}
         if held:
@@ -137,12 +151,44 @@ def resume(job_id):
             same = False
         if not same:
             raise ConnectorError("The video file was moved or changed, so this upload cannot continue.")
-        if job.get("publish_at") and not job["video_id"]:
-            rules.release_time(job["publish_at"])
+        if _too_late(job):
+            raise ConnectorError("The release time is less than 15 minutes away or has passed. Call youtube_cancel_upload, "
+                                 "then upload again with a new time from the user.")
         api.youtube()
         job.update(state="uploading", error=None)
         _launch(job)
     return {"status": "resumed", "upload": _public(job)}
+
+
+def cancel(job_id):
+    with _lock:
+        job = _load(job_id)
+        if job["state"] != "interrupted":
+            return {"status": "not_cancelled", "upload": _public(job)}
+        yt = api.youtube()
+        if job["session"] and not job["video_id"]:
+            job["video_id"] = _arrived(yt, job)
+        if job["video_id"]:
+            job["percent"] = 100
+            _save(job)
+            return {"status": "not_cancelled", "upload": _public(job),
+                    "note": "The video already reached YouTube. Resume to finish the thumbnail and playlist. Use "
+                            "youtube_update_video to change its schedule."}
+        job.update(state="cancelled", error=None)
+        _save(job)
+    return {"status": "cancelled", "upload": _public(job)}
+
+
+def _arrived(yt, job):
+    """Ask the upload session whether YouTube has the whole file. Returns the video id, or None if it does not."""
+    resp, content = yt._http.request(job["session"], method="PUT", headers={
+        "Content-Range": f"bytes */{job['file'][1]}", "content-length": "0"})
+    if resp.status in (200, 201):
+        return json.loads(content)["id"]
+    if resp.status in (308, 404, 410):  # unfinished, or the session has expired
+        return None
+    raise ConnectorError(f"YouTube could not say whether the video arrived (error {resp.status}). Nothing was cancelled. "
+                         "Try again later.")
 
 
 def status(job_id=None):

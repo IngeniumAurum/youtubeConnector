@@ -21,6 +21,7 @@ Read only the references a job needs.
 | Title, description, tags, chapters, thumbnail | `references/shows.md`, `references/packaging.md` |
 | Shorts, teasers | `references/shows.md`, `references/shorts.md` |
 | Upload, schedule, edit a live video | `references/shows.md`, `references/upload.md` |
+| Ideas, trends, competitors, facts for a script | Use the `youtube-research` skill |
 | "Do everything for this episode" | Package, then Shorts, then Upload |
 
 Ask only for what is missing. If the show is unclear, ask which one.
