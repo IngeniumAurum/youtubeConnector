@@ -26,11 +26,12 @@ If the show is unclear, ask which one. Research for one show does not carry over
 ## Sources, cheapest first
 
 1. **The channel's own data**, free: `youtube_analytics` (`search_terms`, `traffic_sources`, `top_videos`), `youtube_list_videos`. Start here. It is the only evidence about our own viewers.
-2. **Web search and public pages**, free.
-3. **vidIQ**, tools named `vidiq_*`: most research calls cost 5 credits each. Check `vidiq_balance` (free) first.
-4. **What Keyur shares**: links, screenshots, exports.
+2. **YouTube search** with the connector's `youtube_search`, free but limited to about 100 searches a day. Shows public videos with views, date and channel size.
+3. **Web search and public pages**, free.
+4. **vidIQ**, tools named `vidiq_*`: most research calls cost 5 credits each. Check `vidiq_balance` (free) first.
+5. **What Keyur shares**: links, screenshots, exports.
 
-The YouTube connector cannot search other channels. If no source can answer a part, say so.
+`youtube_search` does not show search volume, or how a video did against its channel's normal views; vidIQ does. If no source can answer a part, say so.
 
 ## Credit budget
 

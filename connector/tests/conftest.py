@@ -18,6 +18,7 @@ class FakeGoogle:
         self.calls, self.received, self.videos = [], b"", {}
         self.owner, self.drop_after, self.lose_final = ME, None, False
         self.report_error, self.thumb_status, self.sessions = False, 200, 0
+        self.found = []
         self.add("old1")
 
     def add(self, vid, **status):
@@ -57,6 +58,10 @@ class FakeGoogle:
             return self.ok({"error": {"message": "no", "errors": [{"reason": "forbidden"}]}}, self.thumb_status) \
                 if self.thumb_status != 200 else self.ok({})
         kind = u.path.rsplit("/", 1)[1]
+        if kind == "search":
+            return self.ok({"items": [{"id": {"videoId": i}} for i in self.found]})
+        if kind == "channels" and "id" in q and q["id"] != ME:
+            return self.ok({"items": [{"id": i, "statistics": {"subscriberCount": "500"}} for i in q["id"].split(",")]})
         if kind == "channels":
             return self.ok({"items": [{"id": self.owner, "snippet": {"title": "The Giggle Galaxy"}, "statistics": {},
                                        "contentDetails": {"relatedPlaylists": {"uploads": "UU"}}}]})

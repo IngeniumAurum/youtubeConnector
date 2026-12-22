@@ -63,6 +63,35 @@ def list_videos(limit=25, page_token=None):
     return {"videos": [by_id[i] for i in ids if i in by_id], "next_page_token": page.get("nextPageToken")}
 
 
+def search(query="", channel_id=None, order="relevance", length="any", published_after=None, region=None, limit=10):
+    """Public videos from all of YouTube, with the size of each channel so that results can be compared fairly."""
+    if not query.strip() and not channel_id:
+        raise ConnectorError("Give a query, a channel_id, or both.")
+    args = {"part": "id", "type": "video", "order": order, "videoDuration": length, "maxResults": max(1, min(limit, 50))}
+    if query.strip():
+        args["q"] = query
+    if channel_id:
+        args["channelId"] = channel_id
+    if published_after:
+        args["publishedAfter"] = _day(published_after, "published_after").isoformat() + "T00:00:00Z"
+    if region:
+        args["regionCode"] = region
+    yt = youtube()
+    ids = [i["id"]["videoId"] for i in yt.search().list(**args).execute().get("items", [])]
+    videos = {v["id"]: v for v in _videos(yt, ids, "snippet,contentDetails,statistics,status")} if ids else {}
+    owners = list(dict.fromkeys(v["snippet"]["channelId"] for v in videos.values()))
+    sizes = {c["id"]: c.get("statistics", {}).get("subscriberCount") for c in yt.channels().list(
+        part="statistics", id=",".join(owners), maxResults=50).execute().get("items", [])} if owners else {}
+    out = []
+    for v in (videos[i] for i in ids if i in videos):
+        b, owner = _brief(v), v["snippet"]["channelId"]
+        out.append({**{k: b[k] for k in ("id", "title", "url", "published_at", "duration", "made_for_kids", "views", "likes",
+                                        "comments")},
+                    "channel": v["snippet"].get("channelTitle"), "channel_id": owner,
+                    "channel_subscribers": sizes.get(owner), "is_ours": owner == auth.channel_id()})
+    return {"videos": out, "notes": ["Empty counts are hidden or turned off, not zero."] if out else ["No videos matched."]}
+
+
 def own_video(yt, video_id, parts="snippet,status"):
     items = _videos(yt, [video_id], parts)
     if not items:
