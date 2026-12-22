@@ -1,0 +1,15 @@
+# Google sign-in secrets: never commit these
+client_secret*.json
+credentials*.json
+token*.json
+*.token
+.env
+.env.*
+# Python / media
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+*.mp4
+*.mov
+.DS_Store
