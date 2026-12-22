@@ -83,10 +83,12 @@ def video(video_id):
 
 
 def update_video(video_id, title=None, description=None, tags=None, category_id=None, privacy=None,
-                 publish_at=None, made_for_kids=None, contains_synthetic_media=None, confirm=None):
+                 publish_at=None, made_for_kids=None, contains_synthetic_media=None, cancel_schedule=False, confirm=None):
     rules.require(rules.text_problems(title, description, tags))
     if privacy is not None and privacy not in rules.PRIVACY:
         raise ConnectorError("Privacy must be public, unlisted or private.")
+    if cancel_schedule and (publish_at is not None or privacy not in (None, "private")):
+        raise ConnectorError("cancel_schedule keeps the video private, so do not combine it with publish_at or another privacy.")
     yt = youtube()
     v = own_video(yt, video_id)
     snippet = {k: v["snippet"][k] for k in SNIPPET_FIELDS if k in v["snippet"]}
@@ -100,6 +102,8 @@ def update_video(video_id, title=None, description=None, tags=None, category_id=
         new_status["privacyStatus"] = privacy
         if privacy != "private":
             new_status.pop("publishAt", None)
+    if cancel_schedule:
+        new_status.pop("publishAt", None)
     if publish_at is not None:
         if new_status.get("privacyStatus") != "private":
             raise ConnectorError("Only a private video that has never been public can be scheduled.")
@@ -117,11 +121,17 @@ def update_video(video_id, title=None, description=None, tags=None, category_id=
                 if old.get(k) != new.get(k):
                     before[k], after[k] = old.get(k), new.get(k)
     if not after:
-        return {"status": "no_change", "video_id": video_id}
+        out = {"status": "no_change", "video_id": video_id}
+        if status.get("publishAt"):
+            out.update(scheduled_for=status["publishAt"],
+                       note="This video is still scheduled to go public then. To stop that, use cancel_schedule.")
+        return out
     if "status" in body and contains_synthetic_media is None:
         raise ConnectorError("Also pass contains_synthetic_media (true or false). YouTube does not reveal the current "
                              "answer, and changing visibility, schedule or audience could clear it. Ask the user.")
     preview = {"video": v["snippet"]["title"], "video_id": video_id, "before": before, "after": after}
+    if new_status.get("publishAt"):
+        preview["goes_public_at"] = new_status["publishAt"]
     held = rules.gate("update", [body, before], preview, confirm)
     if held:
         return held

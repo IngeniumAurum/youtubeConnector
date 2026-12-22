@@ -1,6 +1,7 @@
 """Google sign-in. Secrets live in a private folder on this computer, never in the repo."""
 import json
 import os
+import tempfile
 from pathlib import Path
 
 from google.auth.exceptions import RefreshError, TransportError
@@ -32,12 +33,15 @@ def home():
 
 def write_private(path, text):
     """Write atomically, readable only by this user."""
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    tmp.unlink(missing_ok=True)
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
+    # mkstemp gives each writer its own file (mode 0600), so threads that save at the same time cannot clash.
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def token_path():
