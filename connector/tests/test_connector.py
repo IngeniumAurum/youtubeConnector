@@ -181,7 +181,7 @@ def test_through_mcp(google, episode):
     async def go():
         async with Client(server.server) as c:
             tools = {t.name: t for t in (await c.list_tools()).tools}
-            assert len(tools) == 13 and tools["youtube_channel"].annotations.read_only_hint
+            assert len(tools) == 14 and tools["youtube_channel"].annotations.read_only_hint
             need = tools["youtube_upload"].input_schema["required"]
             assert {"privacy", "made_for_kids", "contains_synthetic_media"} <= set(need)
             ok = await c.call_tool("youtube_upload", settings(episode))
@@ -279,3 +279,30 @@ def test_cancel_stops_when_youtube_cannot_answer(google, episode, monkeypatch):
 
 def test_finished_upload_cannot_be_cancelled(google, episode):
     assert uploads.cancel(send(episode)["job_id"])["status"] == "not_cancelled"
+
+
+def test_search_shows_channel_size_in_result_order(google):
+    google.add("pub1")
+    google.videos["pub1"]["snippet"].update(channelId="UCx", channelTitle="Other")
+    google.found = ["pub1", "gone", "old1"]
+    out = api.search("cake", order="viewCount", published_after="2026-12-01", region="IN", limit=99)["videos"]
+    assert [v["id"] for v in out] == ["pub1", "old1"]
+    assert out[0]["channel_subscribers"] == "500" and out[0]["channel"] == "Other"
+    assert not out[0]["is_ours"] and out[1]["is_ours"]
+    q = next(c[2] for c in google.calls if c[1].endswith("/search"))
+    assert q["publishedAfter"] == "2026-12-01T00:00:00Z" and q["maxResults"] == "50" and q["type"] == "video"
+    assert google.writes() == []
+
+
+def test_search_a_channel_without_query(google):
+    assert api.search(channel_id="UCx")["notes"] == ["No videos matched."]
+    q = next(c[2] for c in google.calls if c[1].endswith("/search"))
+    assert q["channelId"] == "UCx" and "q" not in q
+
+
+@pytest.mark.parametrize("args,match", [({"query": " "}, "Give a query"),
+                                        ({"query": "a", "published_after": "last week"}, "2026-12-01")])
+def test_bad_searches_use_no_quota(google, args, match):
+    with pytest.raises(ConnectorError, match=match):
+        api.search(**args)
+    assert google.calls == []

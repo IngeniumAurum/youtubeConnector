@@ -8,6 +8,7 @@
 
 | Question | Tool |
 | --- | --- |
+| What already exists, and did small channels do well with it? | `youtube_search` (free), with `published_after` for recent videos |
 | Do people search for it, and is it crowded? | `vidiq_keyword_research`, mode `research` |
 | What exactly do they ask? | the same, mode `questions` |
 | Is demand growing? | the same, mode `rising` with a short `niche` |

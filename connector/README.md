@@ -44,6 +44,7 @@ Then ask Claude: "Show my YouTube channel".
 | `youtube_analytics` | Overview, daily, top videos, Shorts against long, traffic, search terms, countries, devices |
 | `youtube_retention` | Where viewers leave a video |
 | `youtube_playlists` | Playlists |
+| `youtube_search` | Public videos on all of YouTube, with views and channel size, for research |
 | `youtube_upload`, `youtube_upload_status`, `youtube_resume_upload`, `youtube_cancel_upload` | Upload or schedule in the background; resume or give up on an interrupted upload |
 | `youtube_update_video`, `youtube_set_thumbnail`, `youtube_add_to_playlist` | Change a video, including cancelling its scheduled release |
 
