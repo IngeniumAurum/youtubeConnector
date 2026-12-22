@@ -20,7 +20,7 @@ class FakeGoogle:
         self.calls, self.received, self.videos = [], b"", {}
         self.owner, self.drop_after, self.lose_final = ME, None, False
         self.report_error, self.thumb_status, self.sessions = False, 200, 0
-        self.found = []
+        self.found, self.last_day = [], "9999-12-31"
         self.daily = {}  # video id: (creatorContentType, {date: views}); when set, reports use it
         self.add("old1")
 
@@ -51,7 +51,7 @@ class FakeGoogle:
             if self.daily:
                 return self.daily_report(q)
             names = ([q["dimensions"]] if "dimensions" in q else []) + q["metrics"].split(",")
-            rows = [[("old1" if n == "video" else i + 1) for i, n in enumerate(names)]]
+            rows = [[{"video": "old1", "day": min(q["endDate"], self.last_day)}.get(n, i + 1) for i, n in enumerate(names)]]
             if q.get("dimensions") == "elapsedVideoTimeRatio":
                 rows = [[0.01, 1.0, 0.5], [0.02, 0.6, 0.4], [0.03, 0.55, 0.4]]
             return self.ok({"columnHeaders": [{"name": n} for n in names], "rows": rows})

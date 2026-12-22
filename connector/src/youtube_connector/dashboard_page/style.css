@@ -1,12 +1,12 @@
 :root {
   color-scheme: light dark;
   --page: #f9f9f9; --surface: #fff; --ink: #191919; --muted: #666; --grid: #e7e7e7; --axis: #c2c2c2;
-  --s1: #257de0; --s2: #f47230; --s3: #00b894; --good: #006c10; --bad: #b52b2c; --warn-bg: #fff1cc; --warn-line: #fbb315;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #6a4ce2; --good: #006c10; --bad: #b52b2c; --warn-bg: #fff1cc; --warn-line: #fbb315;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --page: #0b0b0b; --surface: #191919; --ink: #efefef; --muted: #9c9c9c; --grid: #303030; --axis: #474747;
-    --s1: #338ced; --s2: #e76624; --s3: #00a888; --good: #53c556; --bad: #f08385; --warn-bg: #3a2c08; --warn-line: #fbb315;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #9887ef; --good: #53c556; --bad: #f08385; --warn-bg: #3a2c08; --warn-line: #fbb315;
   }
 }
 * { box-sizing: border-box; }
@@ -38,7 +38,7 @@ button, select { border-radius: 6px; cursor: pointer; max-width: 100%; }
 #status { min-height: 22px; font-size: 13px; margin-bottom: 8px; }
 #status.error { color: var(--ink); background: var(--surface); border: 1px solid var(--bad); border-radius: 6px; padding: 12px;
   font-size: 15px; overflow-wrap: anywhere; }
-main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
+main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
 main.busy { opacity: .5; }
 .card { grid-column: span 6; background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 16px; min-width: 0; }
 .wide { grid-column: 1 / -1; }
@@ -76,7 +76,7 @@ svg text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nu
 .split { display: flex; gap: 2px; height: 28px; margin-bottom: 12px; }
 .split div { border-radius: 4px; color: #fff; font-size: 13px; line-height: 28px; padding-left: 8px; min-width: 2px; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
-.c1 { background: var(--s1); } .c2 { background: var(--s2); } .c3 { background: var(--s3); }
+.c0 { background: #7d7d7d; } .c4 { background: var(--s4); } .c1 { background: var(--s1); } .c2 { background: var(--s2); } .c3 { background: var(--s3); }
 ul { list-style: none; margin: 0; padding: 0; }
 li { padding: 8px 0; border-bottom: 1px solid var(--grid); }
 li:last-child { border-bottom: 0; }

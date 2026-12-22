@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const has = (v) => v !== null && v !== undefined && v !== "";
 const whole = new Intl.NumberFormat("en-GB");
 const num = (v) => (has(v) ? whole.format(Math.round(Number(v))) : "–");
-const hours = (m) => (has(m) ? (m >= 6000 ? num(m / 60) : (m / 60).toFixed(1)) + " h" : "–");
+const hours = (m) => (!has(m) ? "–" : m < 60 ? `${Math.round(m)} min` : (m >= 6000 ? num(m / 60) : (m / 60).toFixed(1)) + " h");
 const pct = (v) => (has(v) ? Number(v).toFixed(1) + "%" : "–");
 const clock = (s) => {
   if (!has(s)) return "–";
@@ -14,6 +14,8 @@ const clock = (s) => {
 };
 const day = (text, year) => new Date(text + "T00:00:00Z").toLocaleDateString("en-GB",
   { day: "numeric", month: "short", year: year ? "numeric" : undefined, timeZone: "UTC" });
+// A full timestamp, on the viewer's own calendar.
+const localDay = (text) => new Date(text).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const moment = (text) => new Date(text).toLocaleString("en-GB",
   { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZoneName: "short" });
 const seconds = (iso) => {
@@ -32,8 +34,11 @@ const country = (code) => {
   if (code === "ZZ") return "Unknown";
   try { return new Intl.DisplayNames("en", { type: "region" }).of(code); } catch { return code; }
 };
-const KINDS = { shorts: ["Shorts", "c1"], videoondemand: ["Long videos", "c2"], livestream: ["Live streams", "c3"] };
-const kind = (code) => KINDS[String(code).toLowerCase().replaceAll("_", "")] || [label(code), "c3"];
+const KINDS = { shorts: ["Shorts", "c1"], videoondemand: ["Long videos", "c2"], livestream: ["Live streams", "c3"], posts: ["Posts", "c4"],
+  creatorcontenttypeunspecified: ["Type unknown", "c0"], unspecified: ["Type unknown", "c0"] };
+const kindKey = (code) => String(code).toLowerCase().replaceAll("_", "");
+const kind = (code) => KINDS[kindKey(code)] || [label(code), "c0"];
+const kindOrder = (code) => (Object.keys(KINDS).indexOf(kindKey(code)) + 1 || 99);
 
 function el(tag, attrs = {}, ...children) {
   const svg = ["svg", "path", "line", "circle", "text", "rect"].includes(tag);
@@ -138,7 +143,16 @@ function lineChart({ points, ticks, format, whole: integers, name }) {
   return box;
 }
 
-function bars(rows, key, name, first, total) {
+// Says how much a list leaves out, so that it does not look complete.
+function missing(rows, total, what) {
+  const listed = rows.reduce((n, r) => n + r.views, 0), gap = total - listed;
+  if (!what || !(gap / total >= 0.005)) return null;
+  const share = `${num(gap)} of ${num(total)}`, percent = `(${Math.round((100 * gap) / total)}%)`;
+  return el("p", { class: "note" }, rows.length < 25 ? `YouTube gave no ${what[0]} for ${share} ${what[1]} ${percent}.`
+    : `The other ${share} ${what[1]} ${percent} came from outside the top 25, or YouTube gave no ${what[0]}.`);
+}
+
+function bars(rows, key, name, first, total, what, whole = total) {
   if (!rows.length) return empty();
   const top = Math.max(...rows.map((r) => r.views), 1), shown = rows.slice(0, 8);
   const share = (r) => (total ? pct((100 * r.views) / total) : null);
@@ -152,7 +166,7 @@ function bars(rows, key, name, first, total) {
     row.addEventListener("pointerleave", hideTip);
     return row;
   });
-  return [...list, rows.length > shown.length ? el("p", { class: "note" }, `Top ${shown.length} of ${rows.length}. The table has the rest.`) : null,
+  return [...list, rows.length > shown.length ? el("p", { class: "note" }, `Top ${shown.length} of ${rows.length}. The table has the rest.`) : null, missing(rows, whole, what),
     asTable([[first, (r) => name(r[key]), true], ["Views", (r) => num(r.views)], ...(total ? [["Share", share]] : []),
       ["Engaged views", (r) => num(r.engagedViews)], ["Watch time", (r) => hours(r.estimatedMinutesWatched)],
       ["Average watched", (r) => pct(r.averageViewPercentage)]], rows)];
@@ -161,11 +175,15 @@ function bars(rows, key, name, first, total) {
 function change(now, before, format) {
   if (!has(now) || !has(before)) return el("p", { class: "small muted" }, "No earlier figure");
   const diff = now - before, size = format(Math.abs(diff));
-  if (size === format(0)) return el("p", { class: "small muted" }, "No change");
+  if (diff === 0) return el("p", { class: "small muted" }, "No change");
   // A percentage of a percentage is confusing, so those change in points.
   const share = format === pct ? " points" : before > 0 ? ` (${Math.round((100 * Math.abs(diff)) / before)}%)` : "";
+  if (size === format(0)) return el("p", { class: "small " + (diff > 0 ? "up" : "down") }, diff > 0 ? "▲ slightly" : "▼ slightly");
   return el("p", { class: "small " + (diff > 0 ? "up" : "down") }, `${diff > 0 ? "▲" : "▼"} ${format === pct ? size.replace("%", "") : size}${share}`);
 }
+
+// A period of nothing but zeros is from before the channel had viewers, so growth from it means nothing.
+const earlier = (row) => (row && Object.values(row).some((v) => typeof v === "number" && v > 0) ? row : {});
 
 const TILES = [["Views", "views", num], ["Engaged views", "engagedViews", num], ["Watch time", "estimatedMinutesWatched", hours],
   ["Subscribers gained", "subscribersGained", num], ["Average time watched", "averageViewDuration", clock],
@@ -173,11 +191,12 @@ const TILES = [["Views", "views", num], ["Engaged views", "engagedViews", num], 
 
 function periodCard(d) {
   return card("This period", "wide", d.overview, (o) => {
-    const now = o.period.rows[0], before = o.previous.rows[0] || {};
+    const now = o.period.rows[0], before = earlier(o.previous.rows[0]);
     if (!now) return empty();
     return [el("div", { class: "tiles" }, ...TILES.map(([name, key, format]) => el("div", {},
       el("p", { class: "small muted" }, name), el("p", { class: "value" }, format(now[key])), change(now[key], before[key], format)))),
-    el("p", { class: "note" }, `Arrows compare with ${day(o.previous.start)} to ${day(o.previous.end, true)}.`)];
+    el("p", { class: "note" }, (Object.keys(before).length ? "Arrows compare with" : "There is nothing to compare with: YouTube has no views for") +
+      ` ${day(o.previous.start)} to ${day(o.previous.end, true)}.`)];
   });
 }
 
@@ -207,9 +226,11 @@ function dailyCard(d) {
     const draw = () => {
       const [name] = TRENDS[trend];
       const missing = data.period.rows.every((r) => !has(r[trend]));
-      const scale = trend === "estimatedMinutesWatched" ? 1 / 60 : 1;
+      // Watch time is in minutes on small days and in hours on big ones.
+      const time = trend === "estimatedMinutesWatched", inHours = time && data.period.rows.some((r) => r[trend] >= 60);
+      const scale = inHours ? 1 / 60 : 1;
       body.replaceChildren(missing ? el("p", { class: "muted" }, "YouTube did not return this figure.") : lineChart({
-        name: `${name} by day`, whole: scale === 1, format: (v) => (scale === 1 ? num(v) : `${Number(v.toFixed(2))} h`),
+        name: `${name} by day`, whole: !inHours, format: (v) => (inHours ? `${Number(v.toFixed(2))} h` : num(v) + (time ? " min" : "")),
         points: days.map((x) => {
           const r = byDay.get(x);
           return { x: day(x, true), y: has(r?.[trend]) ? r[trend] * scale : null,
@@ -230,10 +251,10 @@ function dailyCard(d) {
 
 function typesCard(d) {
   return card("Shorts against long videos", "wide", d.shorts_vs_long, (data) => {
-    const rows = data.period.rows;
+    const rows = [...data.period.rows].sort((a, b) => kindOrder(a.creatorContentType) - kindOrder(b.creatorContentType));
     if (!rows.length) return empty();
     const total = rows.reduce((n, r) => n + r.estimatedMinutesWatched, 0);
-    const before = (r) => data.previous.rows.find((p) => p.creatorContentType === r.creatorContentType) || {};
+    const before = (r) => earlier(data.previous.rows.find((p) => p.creatorContentType === r.creatorContentType));
     const split = el("div", { class: "split", role: "img", "aria-label": "Share of watch time: " +
       rows.map((r) => `${kind(r.creatorContentType)[0]} ${total ? pct((100 * r.estimatedMinutesWatched) / total) : "–"}`).join(", ") });
     for (const r of rows) {
@@ -256,11 +277,14 @@ function typesCard(d) {
   });
 }
 
+const watched = {}; // the video chosen for each data source
+
 function retentionCard(d) {
   const titles = new Map();
   for (const r of d.top_videos.data?.period.rows || []) titles.set(r.video, r.title);
   for (const v of d.uploads.data?.videos || []) if (v.privacy !== "private" && !titles.has(v.id)) titles.set(v.id, v.title);
   const pick = el("select", { "aria-label": "Video" }, ...[...titles].map(([id, title]) => el("option", { value: id }, title)));
+  if (titles.has(watched[d.source])) pick.value = watched[d.source];
   const body = el("div", { "aria-live": "polite" });
   let asked = 0;
   async function load() {
@@ -289,21 +313,22 @@ function retentionCard(d) {
     el("p", { class: "note" }, "Covers the video's whole life. Replays can lift the line above 100%. Against similar videos: 0 is the worst, 0.5 the middle, 1 the best."),
     asTable([["Time", (r) => when(r.elapsedVideoTimeRatio), true], ["Still watching", watch], ["Against similar videos", rank]], curve));
   }
-  pick.onchange = load;
+  pick.onchange = () => { watched[d.source] = pick.value; load(); };
   if (titles.size) load(); else body.append(empty());
   return card("Where viewers leave", "wide", { data: {} }, () => body, titles.size ? pick : null);
 }
 
 function videosCard(d) {
   const status = (v) => (v.scheduled_for && v.privacy === "private" && new Date(v.scheduled_for) > new Date() ? "Scheduled" : label(v.privacy || "unknown"));
-  const columns = [["Video", link, true], ["Status", status, true], ["Uploaded", (v) => (v.published_at ? day(v.published_at.slice(0, 10), true) : "–")],
+  const columns = [["Video", link, true], ["Status", status, true], ["Uploaded", (v) => (v.published_at ? localDay(v.published_at) : "–")],
     ["Length", (v) => clock(seconds(v.duration))], ["Views", (v) => num(v.views)], ["Likes", (v) => num(v.likes)], ["Comments", (v) => num(v.comments)]];
   return card("All uploads, lifetime figures", "wide", d.uploads, (u) => {
     if (!u.videos.length) return el("p", { class: "muted" }, "No uploads yet.");
     const rest = u.videos.slice(10);
     return [table(columns, u.videos.slice(0, 10)), el("p", { class: "note" }, "A dash means hidden, turned off or not reported, not zero."),
       rest.length ? el("details", {}, el("summary", {}, `Show ${rest.length} more`), table(columns, rest)) : null,
-      u.more ? el("p", { class: "note" }, `Only the newest ${u.videos.length} uploads are read.`) : null];
+      u.more ? el("p", { class: "note" }, `Only the newest ${u.videos.length} uploads are read.`) : null,
+      u.short ? el("p", { class: "note" }, `YouTube counts ${u.short.total} public videos but listed only ${u.short.listed}.`) : null];
   });
 }
 
@@ -311,23 +336,28 @@ function render(d) {
   const c = d.channel.data, total = d.overview.data?.period.rows[0]?.views;
   $("title").textContent = c.title;
   document.title = c.title + " dashboard";
-  const split = (title, report, key, name, first, all) => card(title, "", d[report], (x) => bars(x.period.rows, key, name, first, all));
+  const split = (title, report, key, name, first, all, what, whole) =>
+    card(title, "", d[report], (x) => bars(x.period.rows, key, name, first, all, what, whole));
+  const searches = d.traffic_sources.data?.period.rows.find((r) => r.insightTrafficSourceType === "YT_SEARCH")?.views;
+  const release = (v) => el("li", {}, el("div", {}, link(v)), el("div", { class: "small muted" }, moment(v.scheduled_for)));
+  const watchLink = (r) => link({ title: r.title, url: d.source === "live" ? `https://youtu.be/${encodeURIComponent(r.video)}` : null });
   $("main").replaceChildren(
     card("Channel totals", "two", d.channel, () => el("div", { class: "totals" },
       ...[["Subscribers", c.subscribers], ["Lifetime views", c.views], ["Public videos", c.videos]].map(([name, v]) =>
         el("div", {}, el("p", { class: "small muted" }, name), el("p", { class: "value" }, num(v)))))),
-    card("Next releases", "one", d.uploads, (u) => (u.scheduled.length ? el("ul", {}, ...u.scheduled.map((v) =>
-      el("li", {}, el("div", {}, link(v)), el("div", { class: "small muted" }, moment(v.scheduled_for))))) : el("p", { class: "muted" }, "Nothing is scheduled."))),
+    card("Next releases", "one", d.uploads, (u) => (!u.scheduled.length ? el("p", { class: "muted" }, "Nothing is scheduled.") : [
+      el("ul", {}, ...u.scheduled.slice(0, 5).map(release)),
+      u.scheduled.length > 5 ? el("details", {}, el("summary", {}, `Show ${u.scheduled.length - 5} more`), el("ul", {}, ...u.scheduled.slice(5).map(release))) : null])),
     recentCard(d), periodCard(d), dailyCard(d),
-    card("Top videos this period", "wide", d.top_videos, (x) => (x.period.rows.length ? table([["Video", (r) => r.title, true],
+    card("Top videos this period", "wide", d.top_videos, (x) => (x.period.rows.length ? table([["Video", watchLink, true],
       ["Views", (r) => num(r.views)], ["Engaged views", (r) => num(r.engagedViews)], ["Watch time", (r) => hours(r.estimatedMinutesWatched)],
       ["Average watched", (r) => pct(r.averageViewPercentage)], ["Subscribers", (r) => num(r.subscribersGained)], ["Likes", (r) => num(r.likes)]],
     x.period.rows.slice(0, 10)) : empty())),
     retentionCard(d), typesCard(d),
-    split("How viewers find the channel", "traffic_sources", "insightTrafficSourceType", label, "Source", total),
-    split("YouTube search terms", "search_terms", "insightTrafficSourceDetail", String, "Search term"),
-    split("Countries", "countries", "country", country, "Country", total),
-    split("Devices", "devices", "deviceType", label, "Device", total), videosCard(d));
+    split("How viewers find the channel", "traffic_sources", "insightTrafficSourceType", label, "Source", total, ["source", "views"]),
+    split("YouTube search terms", "search_terms", "insightTrafficSourceDetail", String, "Search term", null, ["search term", "views from YouTube search"], searches),
+    split("Countries", "countries", "country", country, "Country", total, ["country", "views"]),
+    split("Devices", "devices", "deviceType", label, "Device", total, ["device", "views"]), videosCard(d));
 }
 
 async function get(path) {
@@ -347,18 +377,20 @@ async function load(clear) {
   status.textContent = source === "live" ? "Reading YouTube…" : "Loading…";
   hideTip();
   // Never leave one source's numbers on screen under the other's name.
-  if (clear) { $("main").replaceChildren(); $("title").textContent = "Channel dashboard"; $("period").textContent = "Read-only"; }
+  if (clear) { $("main").replaceChildren(); $("title").textContent = "Channel dashboard"; }
+  $("period").textContent = `Loading the last ${chosen("days")} days…`;
   $("main").classList.add("busy");
   const d = await get(`/api/overview?source=${source}&days=${chosen("days")}`);
   if (mine !== asked) return;
   $("main").classList.remove("busy");
   if (d.error) {
     $("main").replaceChildren();
+    $("period").textContent = "Read-only";
     status.className = "error";
     status.textContent = d.error;
     return;
   }
-  $("period").textContent = `${day(d.start)} to ${day(d.end, true)}. The newest 3 days are left out because YouTube is still counting them.`;
+  $("period").textContent = `${day(d.start)} to ${day(d.end, true)}. The newest days are left out because YouTube is still counting them.`;
   status.textContent = `${source === "live" ? "Live data from YouTube" : "Sample data"}, read at ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}. Read-only.`;
   render(d);
 }

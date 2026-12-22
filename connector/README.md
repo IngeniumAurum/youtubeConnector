@@ -51,7 +51,7 @@ Your browser opens a read-only page: channel totals, scheduled releases, views i
 - For the real channel, sign in (step 3), then choose **Live** on the page, or start it with `dashboard --live`. If the sign-in is missing or has expired, the page says so. It never fills the gap with sample numbers.
 - It only reads. It has no upload or edit function, and it answers only to this computer.
 - **Last 24 and 48 hours**: YouTube's API has no hourly figures, so the dashboard notes each video's public view total once an hour and subtracts. It can do that only while it is running and signed in, so leave it open; the first full figures come after 24 and 48 hours. The notes stay in the private folder.
-- The other periods end 3 days ago, because YouTube is still counting newer days.
+- The other periods end on the last day that YouTube has finished counting, usually 3 days ago.
 - Each live load or hourly note uses a few of the 10,000 daily units.
 - Installed before the dashboard existed? Run `git pull`, then `./install.sh` again.
 - Press Control-C in Terminal to stop it. If the port is taken, add `--port 8770`.
