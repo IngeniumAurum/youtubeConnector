@@ -13,6 +13,8 @@ An MCP server that runs on your Mac and talks to YouTube's official APIs. No vid
 
 ### 2. Install
 
+You need Python 3.11 or newer.
+
 ```bash
 git clone https://github.com/IngeniumAurum/youtubeConnector.git
 cd youtubeConnector/connector
