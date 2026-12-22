@@ -1,6 +1,7 @@
 """A read-only dashboard: a web page served on this computer only."""
 import json
 import re
+import threading
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
@@ -12,7 +13,7 @@ import httplib2
 from google.auth.exceptions import GoogleAuthError
 from googleapiclient.errors import HttpError
 
-from . import api, sample
+from . import api, auth, recent, sample
 from .errors import ConnectorError, describe_http_error
 
 PORT = 8765
@@ -59,6 +60,26 @@ def _uploads(reader):
     return {"videos": videos, "scheduled": waiting, "more": bool(token)}
 
 
+def _recent(source, videos):
+    now = datetime.now(timezone.utc)
+    if source == "sample":
+        return recent.summary(videos, sample.history(now), now)
+    out = recent.summary(videos, recent.load(), now)
+    recent.record(videos, now)
+    return out
+
+
+def _record_hourly(stop):
+    """Note the view totals while the dashboard runs, whichever data the page shows."""
+    while True:
+        if auth.token_path().exists():
+            uploads = _attempt(_uploads, SOURCES["live"])
+            if "data" in uploads:
+                _attempt(recent.record, uploads["data"]["videos"], datetime.now(timezone.utc))
+        if stop.wait(3600):
+            return
+
+
 def overview(source, days):
     """Everything on the page except the retention curve."""
     reader = SOURCES[source]
@@ -74,7 +95,10 @@ def overview(source, days):
         for report in api.REPORTS:
             jobs[report] = pool.submit(_attempt, reader.analytics, report, start.isoformat(), end.isoformat(),
                                        compare_previous=report in ("overview", "shorts_vs_long"))
-        return {**out, "channel": channel, **{name: job.result() for name, job in jobs.items()}}
+        out.update(channel=channel, **{name: job.result() for name, job in jobs.items()})
+    uploads = out["uploads"]
+    out["recent"] = _attempt(_recent, source, uploads["data"]["videos"]) if "data" in uploads else uploads
+    return out
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -140,4 +164,9 @@ def run(source="sample", port=PORT, open_browser=True):
         print(f"Dashboard with {source} data: {url}\nPress Control-C to stop.", flush=True)
         if open_browser:
             webbrowser.open(url)
-        httpd.serve_forever()
+        stop = threading.Event()
+        threading.Thread(target=_record_hourly, args=(stop,), daemon=True).start()
+        try:
+            httpd.serve_forever()
+        finally:
+            stop.set()

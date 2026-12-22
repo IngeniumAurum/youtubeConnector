@@ -1,11 +1,11 @@
 import http.client
 import json
 import threading
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from youtube_connector import api, dashboard, sample
+from youtube_connector import api, auth, dashboard, recent, sample
 from youtube_connector.errors import ConnectorError
 
 END = date.today() - timedelta(days=3)
@@ -155,3 +155,66 @@ def test_page_files_are_packaged(ask):
         status, body, headers = ask(path)
         assert status == 200 and body and headers["Content-Type"].startswith(kind)
         assert "default-src 'none'" in headers["Content-Security-Policy"]
+
+
+# ---------- last 24 and 48 hours ----------
+
+NOW = datetime(2026, 12, 22, 12, tzinfo=timezone.utc)
+
+
+def upload(vid, views, published="2026-01-01T00:00:00Z"):
+    return {"id": vid, "title": vid, "url": None, "views": views, "published_at": published}
+
+
+def note(hours, **views):
+    return {"at": NOW - timedelta(hours=hours), "views": views}
+
+
+def test_recent_views_are_the_difference_from_the_nearest_note():
+    out = recent.summary([upload("a", "150"), upload("b", "20")], [note(49, a=90, b=20), note(30, a=1, b=1), note(23, a=110, b=20)], NOW)
+    assert [(w["views"], w["covers_hours"], w["complete"]) for w in out["windows"]] == [(40, 23, True), (60, 49, True)]
+    assert out["videos"] == [{"id": "a", "title": "a", "url": None, "h24": 40, "h48": 60}]
+
+
+def test_short_history_is_shown_as_partial_with_the_time_it_completes():
+    day, two = recent.summary([upload("a", "15")], [note(5, a=10)], NOW)["windows"]
+    assert (day["views"], day["covers_hours"], day["complete"]) == (5, 5, False)
+    assert day["ready_at"] == (NOW + timedelta(hours=19)).isoformat() and two["ready_at"] == (NOW + timedelta(hours=43)).isoformat()
+
+
+@pytest.mark.parametrize("notes", [[], [note(0.5, a=10)], [note(90, a=1)]])
+def test_no_usable_history_is_unknown_not_zero(notes):
+    out = recent.summary([upload("a", "15")], notes, NOW)
+    assert [w["views"] for w in out["windows"]] == [None, None] and out["videos"] == []
+
+
+def test_new_video_counts_in_full_but_unknown_past_does_not():
+    videos = [upload("new", "30", "2026-12-22T06:00:00Z"), upload("old", "5000"), upload("hidden", None)]
+    assert recent.summary(videos, [note(24)], NOW)["windows"][0]["views"] == 30
+
+
+def test_notes_are_private_spaced_out_and_dropped_when_old(google):
+    for hours in (120, 50, 1, 0.95, 0):
+        recent.record([upload("a", "7")], NOW - timedelta(hours=hours))
+    assert [n["at"] for n in recent.load()] == [NOW - timedelta(hours=h) for h in (50, 1, 0)]
+    assert recent._path().stat().st_mode & 0o777 == 0o600
+    recent._path().write_text("broken")
+    assert recent.load() == []
+
+
+def test_live_page_notes_totals_and_sample_does_not(google, ask):
+    out = json.loads(ask("/api/overview?source=sample&days=7")[1])["recent"]["data"]
+    assert all(w["complete"] and w["views"] > 0 for w in out["windows"])
+    assert recent.load() == []
+    assert json.loads(ask("/api/overview?source=live&days=7")[1])["recent"]["data"]["windows"][0]["views"] is None
+    assert recent.load()[0]["views"] == {"old1": 12} and google.writes() == []
+
+
+def test_hourly_notes_need_a_sign_in(google):
+    done = threading.Event()
+    done.set()
+    dashboard._record_hourly(done)
+    assert google.calls == [] and recent.load() == []
+    auth.token_path().write_text("{}")
+    dashboard._record_hourly(done)
+    assert len(recent.load()) == 1 and google.writes() == []
