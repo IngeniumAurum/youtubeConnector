@@ -1,19 +1,20 @@
 # YouTube Connector
 
-Claude skill and direct YouTube connector for The Giggle Galaxy (@thegalaxyofgiggle).
+Claude skills and direct YouTube connector for The Giggle Galaxy (@thegalaxyofgiggle).
 
 | Part | Where | Status |
 | --- | --- | --- |
 | Skill: analyze past views, prepare uploads, make Shorts, upload | `skills/youtube-channel-manager/` | Ready |
+| Skill: research video ideas, search demand, competitors and podcast facts | `skills/youtube-research/` | Ready |
 | Connector: talks to YouTube's official APIs with your Google sign-in | `connector/` | Built; needs your Google sign-in |
 
-Start with [`connector/README.md`](connector/README.md). Until the connector is set up, the skill uses vidIQ or YouTube Studio in a browser.
+Start with [`connector/README.md`](connector/README.md). Until the connector is set up, the skills use vidIQ, the web or YouTube Studio in a browser.
 
-## Use the skill in Claude Code
+## Use the skills in Claude Code
 
 ```bash
 mkdir -p ~/.claude/skills
-cp -R skills/youtube-channel-manager ~/.claude/skills/
+cp -R skills/youtube-channel-manager skills/youtube-research ~/.claude/skills/
 ```
 
 ## Scripts
