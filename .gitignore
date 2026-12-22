@@ -13,3 +13,6 @@ node_modules/
 *.mp4
 *.mov
 .DS_Store
+*.egg-info/
+.pytest_cache/
+build/

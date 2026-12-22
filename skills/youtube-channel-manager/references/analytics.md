@@ -14,6 +14,7 @@ Default: last 28 complete days against the 28 before. Recent days can be incompl
 | Growing or not | Views and subscribers by day |
 | Is the new upload fine | Its views against earlier videos at the same age |
 
+- YouTube connector: `youtube_analytics` with `compare_previous`, `youtube_retention` for one video, `youtube_list_videos` for the uploads. It cannot compare videos at the same age directly, so use the `daily` report with `video_id`.
 - vidIQ: `vidiq_youtube_channel_audit` for a check-up, `vidiq_channel_analytics` for one question, `vidiq_video_performance` for a new upload.
 - YouTube changed view counting on 27 August 2026, and `views` rose from then on. Compare `engagedViews` across that date.
 - Compare Shorts with Shorts and long videos with long videos. Their view counts mean different things.

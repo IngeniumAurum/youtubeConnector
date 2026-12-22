@@ -1,13 +1,13 @@
 # YouTube Connector
 
-Claude skill and (next) a direct YouTube connector for The Giggle Galaxy (@thegalaxyofgiggle).
+Claude skill and direct YouTube connector for The Giggle Galaxy (@thegalaxyofgiggle).
 
 | Part | Where | Status |
 | --- | --- | --- |
 | Skill: analyze past views, prepare uploads, make Shorts, upload | `skills/youtube-channel-manager/` | Ready |
-| Connector: talks to YouTube's official APIs with your Google sign-in | `docs/connector-plan.md` | Planned |
+| Connector: talks to YouTube's official APIs with your Google sign-in | `connector/` | Built; needs your Google sign-in |
 
-Until the connector exists, the skill uses vidIQ or YouTube Studio in a browser.
+Start with [`connector/README.md`](connector/README.md). Until the connector is set up, the skill uses vidIQ or YouTube Studio in a browser.
 
 ## Use the skill in Claude Code
 
