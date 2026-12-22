@@ -94,22 +94,66 @@ def test_live_page_only_reads(google, ask):
     assert google.calls and google.writes() == []
 
 
-def test_uploads_are_read_page_by_page_up_to_a_limit():
-    class Endless:
-        pages = 0
+class Playlist:
+    """Uploads in pages, where every page after the first starts `overlap` videos too early, as YouTube's can."""
 
-        def list_videos(self, limit, token):
-            self.pages += 1
-            return {"videos": [], "next_page_token": "more"}
-    reader = Endless()
-    assert dashboard._uploads(reader)["more"] and reader.pages == dashboard.PAGES
+    def __init__(self, count, overlap=0, lost=()):
+        self.ids, self.overlap, self.lost, self.sizes = [f"v{i:03}" for i in range(count)], overlap, lost, []
+
+    def list_videos(self, size, token=None):
+        first = int(token or 0)
+        self.sizes.append(size)
+        page = self.ids[max(0, first - self.overlap):][:size]
+        if first:  # the videos that the overlap pushes out are never listed at this page size
+            page = [i for i in page if self.ids.index(i) < len(self.ids) - self.overlap or size != 50]
+        more = first + size < len(self.ids)
+        return {"videos": [{**upload(i, "1", f"2026-01-01T00:{self.ids.index(i) % 60:02}:00Z"), "privacy": "public",
+                            "scheduled_for": None} for i in page if i not in self.lost],
+                "next_page_token": str(first + size) if more else None}
+
+
+def test_repeated_uploads_are_dropped_and_skipped_ones_found():
+    reader = Playlist(92, overlap=5)
+    out = dashboard._uploads(reader, 92)
+    ids = [v["id"] for v in out["videos"]]
+    assert sorted(ids) == reader.ids and out["short"] is None and not out["more"]
+    dates = [v["published_at"] for v in out["videos"]]
+    assert dates == sorted(dates, reverse=True)
+
+
+def test_a_short_list_is_reported():
+    out = dashboard._uploads(Playlist(48, lost={"v001", "v002", "v003"}), 48)
+    assert len(out["videos"]) == 45 and out["short"] == {"listed": 45, "total": 48}
+
+
+def test_a_complete_list_is_read_once_and_a_long_one_up_to_a_limit():
+    reader = Playlist(60)
+    assert dashboard._uploads(reader, 60)["short"] is None and reader.sizes == [50, 50]
+    reader = Playlist(900)
+    out = dashboard._uploads(reader, 900)
+    assert out["more"] and out["short"] is None and len(reader.sizes) == 4
+
+
+@pytest.mark.parametrize("late", [0, 1, 2])
+def test_period_ends_on_the_last_counted_day(google, late):
+    google.last_day = (END - timedelta(days=late)).isoformat()
+    out = dashboard.overview("live", 7)
+    assert out["end"] == google.last_day
+    for part in ("period", "previous"):
+        p = out["overview"]["data"][part]
+        assert (date.fromisoformat(p["end"]) - date.fromisoformat(p["start"])).days == 6
+
+
+def test_quiet_channel_keeps_the_usual_end(google, monkeypatch):
+    monkeypatch.setattr(dashboard.SOURCES["live"], "analytics", lambda *a, **k: {"period": {"rows": []}})
+    assert dashboard._last_day(dashboard.SOURCES["live"], END) == END
 
 
 def test_not_signed_in_says_so_and_never_shows_sample_numbers(monkeypatch, tmp_path, ask):
     monkeypatch.setenv("YOUTUBE_CONNECTOR_HOME", str(tmp_path))
     out = json.loads(ask("/api/overview?source=live&days=28")[1])
     assert "Not signed in" in out["error"] and "login" in out["error"]
-    assert set(out) == {"source", "days", "start", "end", "error"}
+    assert set(out) == {"source", "days", "error"}
 
 
 def test_one_failed_report_leaves_the_rest(google, ask, monkeypatch):

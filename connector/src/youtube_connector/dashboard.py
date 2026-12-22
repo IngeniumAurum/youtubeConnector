@@ -1,5 +1,6 @@
 """A read-only dashboard: a web page served on this computer only."""
 import json
+import math
 import re
 import threading
 import webbrowser
@@ -18,7 +19,8 @@ from .errors import ConnectorError, describe_http_error
 
 PORT = 8765
 PERIODS = (7, 28, 90)
-PAGES = 4  # of 50 uploads each
+UPLOADS = 200  # at most this many are read
+LAG = 4  # days beyond the usual three that YouTube may still be counting
 FILES = {"/": ("index.html", "text/html"), "/style.css": ("style.css", "text/css"), "/app.js": ("app.js", "text/javascript")}
 
 
@@ -45,19 +47,36 @@ def _attempt(fn, *args, **kwargs):
         return {"error": f"Could not reach YouTube ({type(e).__name__})."}
 
 
-def _uploads(reader):
-    videos, token = [], None
-    for _ in range(PAGES):
-        page = reader.list_videos(50, token)
-        videos += page["videos"]
+def _pages(reader, size):
+    """The uploads by id, whether YouTube repeated any, and whether there are more."""
+    videos, repeated, token = {}, False, None
+    for _ in range(math.ceil(UPLOADS / size)):
+        page = reader.list_videos(size, token)
+        for v in page["videos"]:
+            repeated = repeated or v["id"] in videos
+            videos[v["id"]] = v
         token = page["next_page_token"]
         if not token:
             break
+    return videos, repeated, bool(token)
+
+
+def _uploads(reader, public_total=None):
+    """`public_total` is the channel's own count of public videos, to notice when the list is short."""
+    def public():
+        return sum(v["privacy"] == "public" for v in found.values())
+    found, repeated, more = _pages(reader, 50)
+    # YouTube's pages can overlap: some videos come twice and others are skipped at the page edge. Other page sizes put the
+    # edges elsewhere, so a second reading finds the skipped ones.
+    if not more and (repeated or (public_total is not None and public() < public_total)):
+        found = {**_pages(reader, 35)[0], **found}
+    videos = sorted(found.values(), key=lambda v: v["published_at"] or "", reverse=True)
+    short = {"listed": public(), "total": public_total} if not more and public_total and public() < public_total else None
     now = datetime.now(timezone.utc)
     waiting = [v for v in videos if v["privacy"] == "private" and v["scheduled_for"]
                and datetime.fromisoformat(v["scheduled_for"].replace("Z", "+00:00")) > now]
     waiting.sort(key=lambda v: datetime.fromisoformat(v["scheduled_for"].replace("Z", "+00:00")))
-    return {"videos": videos, "scheduled": waiting, "more": bool(token)}
+    return {"videos": videos, "scheduled": waiting, "more": more, "short": short}
 
 
 def _recent(source, videos):
@@ -80,18 +99,28 @@ def _record_hourly(stop):
             return
 
 
+def _last_day(reader, end):
+    """The last day with complete figures. Ending later would compare fewer days with more."""
+    daily = _attempt(reader.analytics, "daily", (end - timedelta(days=LAG)).isoformat(), end.isoformat())
+    days = [r["day"] for r in daily.get("data", {"period": {"rows": []}})["period"]["rows"]]
+    # No row in all that time means a quiet channel, not a late report.
+    return date.fromisoformat(max(days)) if days else end
+
+
 def overview(source, days):
     """Everything on the page except the retention curve."""
     reader = SOURCES[source]
-    # The newest days are often incomplete, so stop three days back, as the connector does.
-    end = date.today() - timedelta(days=3)
-    start = end - timedelta(days=days - 1)
-    out = {"source": source, "days": days, "start": start.isoformat(), "end": end.isoformat()}
+    out = {"source": source, "days": days}
     channel = _attempt(reader.channel)
     if "error" in channel:  # not signed in, or no connection: every other call would fail the same way
         return {**out, "error": channel["error"]}
+    # The newest days are often incomplete, so stop three days back, as the connector does, or earlier if YouTube is late.
+    end = _last_day(reader, date.today() - timedelta(days=api.SETTLE_DAYS))
+    start = end - timedelta(days=days - 1)
+    out.update(start=start.isoformat(), end=end.isoformat())
+    total = channel["data"]["videos"]
     with ThreadPoolExecutor(4) as pool:
-        jobs = {"uploads": pool.submit(_attempt, _uploads, reader)}
+        jobs = {"uploads": pool.submit(_attempt, _uploads, reader, int(total) if total is not None else None)}
         for report in api.REPORTS:
             jobs[report] = pool.submit(_attempt, reader.analytics, report, start.isoformat(), end.isoformat(),
                                        compare_previous=report in ("overview", "shorts_vs_long"))

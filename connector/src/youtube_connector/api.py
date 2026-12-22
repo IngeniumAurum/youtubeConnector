@@ -322,7 +322,7 @@ def retention(video_id, start_date=None, end_date=None):
 # ---------- same-age comparison ----------
 
 PACIFIC = ZoneInfo("America/Los_Angeles")  # Analytics days start and end at midnight Pacific time
-FORMATS = {"SHORTS": "short", "VIDEO_ON_DEMAND": "long", "LIVE_STREAM": "live"}
+FORMATS = {"shorts": "short", "videoondemand": "long", "livestream": "live"}  # YouTube writes these in more than one style
 SHORT_MAX_SECONDS = 185  # Shorts run up to 3 minutes; the rest is room for rounding
 MAX_UPLOADS, MAX_CHECKED = 500, 60
 
@@ -357,7 +357,7 @@ def _format(client, video_id, start, end):
     views = {}
     for row in _query(client, dimensions="day,creatorContentType", metrics="views", filters=f"video=={video_id}",
                       startDate=start.isoformat(), endDate=end.isoformat()):
-        kind = FORMATS.get(row["creatorContentType"])
+        kind = FORMATS.get(row["creatorContentType"].replace("_", "").lower())
         if kind:
             views[kind] = views.get(kind, 0) + row["views"]
     return max(views, key=views.get) if views else None
@@ -372,7 +372,7 @@ def _uploads(yt):
         ids += [i["contentDetails"]["videoId"] for i in page.get("items", [])]
         token = page.get("nextPageToken")
         if not token or len(ids) >= MAX_UPLOADS:
-            return _videos(yt, ids, "snippet,contentDetails,status"), bool(token)
+            return _videos(yt, list(dict.fromkeys(ids)), "snippet,contentDetails,status"), bool(token)
 
 
 def compare_same_age(video_id, days=7, limit=10):

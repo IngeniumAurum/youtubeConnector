@@ -3,7 +3,7 @@ import json
 import os
 import stat
 import threading
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from mcp import Client
@@ -306,3 +306,9 @@ def test_bad_searches_use_no_quota(google, args, match):
     with pytest.raises(ConnectorError, match=match):
         api.search(**args)
     assert google.calls == []
+
+
+def test_format_is_read_in_either_spelling(monkeypatch):
+    for code, kind in (("videoOnDemand", "long"), ("VIDEO_ON_DEMAND", "long"), ("shorts", "short"), ("liveStream", "live")):
+        monkeypatch.setattr(api, "_query", lambda *a, code=code, **k: [{"creatorContentType": code, "views": 3}])
+        assert api._format(None, "v", date(2026, 1, 1), date(2026, 1, 2)) == kind
