@@ -87,6 +87,15 @@ def youtube_retention(video_id: str, start_date: str | None = None, end_date: st
 
 
 @tool(READ)
+def youtube_compare_same_age(video_id: str, days: int = 7, limit: int = 10) -> dict:
+    """Compare one video's first days after release with the same first days of the channel's earlier videos. Use it to judge
+    a new upload. Only compares Shorts with Shorts, long videos with long videos and live streams with live streams. days
+    counts the release date as day 1; limit is how many earlier videos to use, newest first, up to 25. A scheduled video, or
+    one without enough complete days yet, gets no comparison but the date from which it can be compared."""
+    return api.compare_same_age(video_id, days, limit)
+
+
+@tool(READ)
 def youtube_playlists() -> dict:
     """List the channel's playlists."""
     return api.playlists()

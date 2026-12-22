@@ -1,5 +1,8 @@
 """Reading and editing the channel."""
-from datetime import date, timedelta
+import re
+from datetime import date, datetime, time, timedelta
+from statistics import median
+from zoneinfo import ZoneInfo
 
 from googleapiclient.errors import HttpError
 from googleapiclient.http import MediaFileUpload
@@ -226,12 +229,25 @@ REPORTS = {  # name: (dimensions, metrics, extra query settings)
     "devices": ("deviceType", WATCH, {"sort": "-views"}),
 }
 VIEW_CHANGE = date(2026, 8, 27)
+SETTLE_DAYS = 3  # the newest days are often incomplete
 
 
 def _query(client, **q):
     result = client.reports().query(ids=f"channel=={auth.channel_id()}", **q).execute()
     names = [h["name"] for h in result.get("columnHeaders", [])]
     return [dict(zip(names, row)) for row in result.get("rows") or []]
+
+
+def _query_or_safe(client, metrics, notes, **q):
+    """Rows and the metrics they hold: only views and watch time when YouTube refuses the full set."""
+    try:
+        return _query(client, metrics=",".join(metrics), **q), metrics
+    except HttpError as e:
+        if e.resp.status != 400 or metrics == SAFE:
+            raise
+        rows = _query(client, metrics=",".join(SAFE), **q)
+        notes.append("YouTube does not offer every metric for this report, so only views and watch time are shown.")
+        return rows, SAFE
 
 
 def _day(text, name):
@@ -244,8 +260,7 @@ def _day(text, name):
 def analytics(report="overview", start_date=None, end_date=None, video_id=None, compare_previous=False):
     if report not in REPORTS:
         raise ConnectorError(f"Report must be one of: {', '.join(REPORTS)}")
-    # The newest days are often incomplete, so stop three days back by default.
-    end = _day(end_date, "end_date") if end_date else date.today() - timedelta(days=3)
+    end = _day(end_date, "end_date") if end_date else date.today() - timedelta(days=SETTLE_DAYS)
     start = _day(start_date, "start_date") if start_date else end - timedelta(days=27)
     if start > end:
         raise ConnectorError("start_date is after end_date.")
@@ -262,16 +277,8 @@ def analytics(report="overview", start_date=None, end_date=None, video_id=None, 
 
     def run(a, b):
         nonlocal metrics
-        args = {**query, "startDate": a.isoformat(), "endDate": b.isoformat()}
-        try:
-            return _query(client, metrics=",".join(metrics), **args)
-        except HttpError as e:
-            if e.resp.status != 400 or metrics == SAFE:
-                raise
-            rows = _query(client, metrics=",".join(SAFE), **args)
-            out["notes"].append("YouTube does not offer every metric for this report, so only views and watch time are shown.")
-            metrics = SAFE
-            return rows
+        rows, metrics = _query_or_safe(client, metrics, out["notes"], **query, startDate=a.isoformat(), endDate=b.isoformat())
+        return rows
 
     rows = run(start, end)
     out["period"] = {"start": start.isoformat(), "end": end.isoformat(), "rows": rows}
@@ -310,3 +317,149 @@ def retention(video_id, start_date=None, end_date=None):
             "biggest_drops": [d for d in drops if d["lost"] > 0],
             "notes": ["`at` is the share of the video that has played: 0.25 is a quarter of the way in."] if rows
             else ["YouTube has no retention data for this video yet."]}
+
+
+# ---------- same-age comparison ----------
+
+PACIFIC = ZoneInfo("America/Los_Angeles")  # Analytics days start and end at midnight Pacific time
+FORMATS = {"SHORTS": "short", "VIDEO_ON_DEMAND": "long", "LIVE_STREAM": "live"}
+SHORT_MAX_SECONDS = 185  # Shorts run up to 3 minutes; the rest is room for rounding
+MAX_UPLOADS, MAX_CHECKED = 500, 60
+
+
+def _now():
+    return datetime.now(PACIFIC)
+
+
+def _pacific(text):
+    return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(PACIFIC)
+
+
+def _seconds(duration):
+    m = re.fullmatch(r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?", duration or "")
+    return sum(int(n or 0) * unit for n, unit in zip(m.groups(), (86400, 3600, 60, 1))) if m else 0
+
+
+def _released(v):
+    """When a video went public, in Pacific time, or None. For other videos publishedAt is only the upload time."""
+    if v["status"].get("privacyStatus") != "public" or v["snippet"].get("liveBroadcastContent") == "upcoming":
+        return None
+    return _pacific(v["snippet"]["publishedAt"])
+
+
+def _window(released, days):
+    """The release date and the days after it, as `days` calendar dates."""
+    return released.date(), released.date() + timedelta(days=days - 1)
+
+
+def _format(client, video_id, start, end):
+    """What YouTube itself counted the video as, or None when it reports nothing."""
+    views = {}
+    for row in _query(client, dimensions="day,creatorContentType", metrics="views", filters=f"video=={video_id}",
+                      startDate=start.isoformat(), endDate=end.isoformat()):
+        kind = FORMATS.get(row["creatorContentType"])
+        if kind:
+            views[kind] = views.get(kind, 0) + row["views"]
+    return max(views, key=views.get) if views else None
+
+
+def _uploads(yt):
+    """Up to MAX_UPLOADS uploads, and whether there are more."""
+    me = yt.channels().list(part="contentDetails", id=auth.channel_id()).execute()["items"][0]
+    playlist, ids, token = me["contentDetails"]["relatedPlaylists"]["uploads"], [], None
+    while True:
+        page = yt.playlistItems().list(part="contentDetails", playlistId=playlist, maxResults=50, pageToken=token).execute()
+        ids += [i["contentDetails"]["videoId"] for i in page.get("items", [])]
+        token = page.get("nextPageToken")
+        if not token or len(ids) >= MAX_UPLOADS:
+            return _videos(yt, ids, "snippet,contentDetails,status"), bool(token)
+
+
+def compare_same_age(video_id, days=7, limit=10):
+    """One video's first days against the same first days of earlier videos in the same format."""
+    if not 1 <= days <= 365:
+        raise ConnectorError("days must be from 1 to 365.")
+    limit = max(1, min(limit, 25))
+    yt = youtube()
+    v = own_video(yt, video_id, "snippet,contentDetails,status")
+    out = {"video_id": video_id, "title": v["snippet"]["title"], "days": days}
+    released = _released(v)
+    if not released:
+        planned = v["status"].get("publishAt")
+        if planned:
+            when = _pacific(planned)
+            ready = _window(when, days)[1] + timedelta(days=SETTLE_DAYS)
+            out.update(scheduled_for=planned, comparable_from=ready.isoformat())
+        return {**out, "status": "not_released",
+                "notes": ["This video is not public yet, so it has no age to compare." if planned
+                          else "This video is not public (private, unlisted or upcoming), so it has no release date to compare from."]}
+    settled = _now().date() - timedelta(days=SETTLE_DAYS)
+    start, end = _window(released, days)
+    out["released_at"] = released.isoformat()
+    if end > settled:
+        complete = max(0, (settled - start).days + 1)
+        note = f"Only {complete} of the first {days} days have complete data."
+        if complete:
+            note += f" Call again with days={complete} to compare that much now."
+        return {**out, "status": "too_new", "complete_days": complete,
+                "comparable_from": (end + timedelta(days=SETTLE_DAYS)).isoformat(), "notes": [note]}
+
+    client = auth.service("youtubeAnalytics")
+    kind = _format(client, video_id, start, end)
+    if not kind:
+        return {**out, "status": "no_data",
+                "notes": ["YouTube reports no data for this video in that time. That is unknown, not zero views."]}
+    notes, metrics = [], FULL
+
+    def measure(item, when):
+        nonlocal metrics
+        a, b = _window(when, days)
+        rows, metrics = _query_or_safe(client, metrics, notes, filters=f"video=={item['id']}",
+                                       startDate=a.isoformat(), endDate=b.isoformat())
+        midnight = datetime.combine(a + timedelta(days=1), time(), PACIFIC)
+        return {"video_id": item["id"], "title": item["snippet"]["title"], "released_at": when.isoformat(),
+                "start": a.isoformat(), "end": b.isoformat(),
+                "hours_on_first_day": round((midnight.timestamp() - when.timestamp()) / 3600, 1), **(rows[0] if rows else {})}
+
+    this = measure(v, released)
+    uploads, more = _uploads(yt)
+    earlier = sorted(((when, u) for u in uploads if u["id"] != video_id and (when := _released(u)) and when < released),
+                     key=lambda pair: pair[0], reverse=True)
+    older, no_data, checked = [], [], 0
+    for when, u in earlier:
+        if len(older) == limit or checked == MAX_CHECKED:
+            break
+        if kind == "short" and _seconds(u["contentDetails"].get("duration")) > SHORT_MAX_SECONDS:
+            continue
+        checked += 1
+        found = _format(client, u["id"], *_window(when, days))
+        if not found:
+            no_data.append({"video_id": u["id"], "title": u["snippet"]["title"]})
+        elif found == kind:
+            older.append(measure(u, when))
+    if len(older) < limit and (more or checked == MAX_CHECKED):
+        notes.append("Not every older upload was checked, so there may be more to compare with.")
+    if no_data:
+        notes.append("Videos in no_data were left out: YouTube reports nothing for their first days, which is not zero views.")
+
+    out.update(status="compared" if older else "nothing_to_compare", format=kind, this_video=this, older_videos=older,
+               no_data=no_data, notes=notes)
+    if not older:
+        notes.append(f"No earlier public {kind} video with data was found.")
+        return out
+    summary = out["summary"] = {}
+    for m in metrics:
+        past = [o[m] for o in older if o.get(m) is not None]
+        if this.get(m) is None or not past:
+            continue
+        mid = median(past)
+        summary[m] = {"this_video": this[m], "older_median": mid, "older_low": min(past), "older_high": max(past),
+                      "times_median": round(this[m] / mid, 2) if mid else None,
+                      "higher_than": f"{sum(this[m] > p for p in past)} of {len(past)}"}
+    if len(older) < 5:
+        notes.append(f"This rests on only {len(older)} older video(s), so treat it as an early sign.")
+    if min(date.fromisoformat(o["start"]) for o in older) < VIEW_CHANGE <= end:
+        notes.append("YouTube changed view counting on 27 August 2026. Compare engagedViews here, not views.")
+    notes.append("Day 1 is the release date in Pacific time, so it is shorter for a video released late that day. "
+                 "See hours_on_first_day.")
+    return out
