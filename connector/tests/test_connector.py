@@ -181,7 +181,7 @@ def test_through_mcp(google, episode):
     async def go():
         async with Client(server.server) as c:
             tools = {t.name: t for t in (await c.list_tools()).tools}
-            assert len(tools) == 14 and tools["youtube_channel"].annotations.read_only_hint
+            assert len(tools) == 15 and tools["youtube_compare_same_age"].annotations.read_only_hint and tools["youtube_channel"].annotations.read_only_hint
             need = tools["youtube_upload"].input_schema["required"]
             assert {"privacy", "made_for_kids", "contains_synthetic_media"} <= set(need)
             ok = await c.call_tool("youtube_upload", settings(episode))
