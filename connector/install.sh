@@ -3,11 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 PY=""
-for c in python3.13 python3.12 python3.11 python3.10 python3; do
-  if command -v "$c" >/dev/null && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then PY="$c"; break; fi
+for c in python3.13 python3.12 python3.11 python3; do
+  if command -v "$c" >/dev/null && "$c" -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then PY="$c"; break; fi
 done
 if [ -z "$PY" ]; then
-  echo "Python 3.10 or newer is needed. On a Mac with Homebrew: brew install python@3.13" >&2
+  echo "Python 3.11 or newer is needed. On a Mac with Homebrew: brew install python@3.13" >&2
   exit 1
 fi
 "$PY" -m venv .venv
