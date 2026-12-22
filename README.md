@@ -7,6 +7,7 @@ Claude skills and direct YouTube connector for The Giggle Galaxy (@thegalaxyofgi
 | Skill: analyze past views, prepare uploads, make Shorts, upload | `skills/youtube-channel-manager/` | Ready |
 | Skill: research video ideas, search demand, competitors and podcast facts | `skills/youtube-research/` | Ready |
 | Connector: talks to YouTube's official APIs with your Google sign-in | `connector/` | Built; needs your Google sign-in |
+| Dashboard: the channel's numbers on one read-only page | `connector/` (`youtube-connector dashboard`) | Runs with sample data; live data needs your Google sign-in |
 
 Start with [`connector/README.md`](connector/README.md). Until the connector is set up, the skills use vidIQ, the web or YouTube Studio in a browser.
 

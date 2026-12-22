@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Channel dashboard</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-source="{{source}}">
+<header>
+  <div>
+    <h1 id="title">Channel dashboard</h1>
+    <p id="period" class="muted">Read-only</p>
+  </div>
+  <div class="controls">
+    <fieldset id="days"><legend>Period</legend>
+      <label><input type="radio" name="days" value="7"><span>7 days</span></label>
+      <label><input type="radio" name="days" value="28" checked><span>28 days</span></label>
+      <label><input type="radio" name="days" value="90"><span>90 days</span></label>
+    </fieldset>
+    <fieldset id="source"><legend>Data</legend>
+      <label><input type="radio" name="source" value="sample"><span>Sample</span></label>
+      <label><input type="radio" name="source" value="live"><span>Live</span></label>
+    </fieldset>
+    <button id="refresh" type="button">Refresh</button>
+  </div>
+</header>
+<p id="banner" class="banner" hidden><strong>Sample data.</strong> Every number, title and search term here is invented. Choose Live to see the real channel.</p>
+<p id="status" role="status" class="muted"></p>
+<main id="main"></main>
+<div id="tip" hidden></div>
+<noscript>The dashboard needs JavaScript.</noscript>
+<script src="app.js"></script>
+</body>
+</html>
