@@ -19,6 +19,7 @@ Read only the references a job needs.
 | --- | --- |
 | Views, growth, "why is this video low" | `references/analytics.md` |
 | Title, description, tags, chapters, thumbnail | `references/shows.md`, `references/packaging.md` |
+| Compare our videos with trending ones, improve keywords or reach of published videos | `references/refresh.md` |
 | Shorts, teasers | `references/shows.md`, `references/shorts.md` |
 | Upload, schedule, edit a live video | `references/shows.md`, `references/upload.md` |
 | Ideas, search demand, competitors, facts for a script | Use the `youtube-research` skill |
