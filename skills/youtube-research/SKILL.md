@@ -5,7 +5,7 @@ description: Research before making a video for Keyur's YouTube channel, The Gig
 
 # YouTube Research
 
-Turns a question into a decision: what to make, for whom, and why. It only reads. Writing the title and description, uploading, and the channel's own performance reports belong to the `youtube-channel-manager` skill.
+Turns a question into a decision: what to make, for whom, and why. It only reads. Writing the title and description, uploading, and the channel's own performance reports belong to the `youtube-channel-manager` skill. Trending songs, hooks, scripts and lyrics belong to `youtube-story-studio`.
 
 - Channel: The Giggle Galaxy, `UCTE3-WPqW6aUz8f_8H6UvBw`
 - Write in English. Research YouTube worldwide in English unless Keyur names a country or language.
@@ -50,4 +50,4 @@ If the show is unclear, ask which one. Research for one show does not carry over
 
 ## Finish
 
-Give the recommendation first, in one or two sentences, then the evidence. End with what is still unknown and the next step: usually a script, or a title and package through `youtube-channel-manager`.
+Give the recommendation first, in one or two sentences, then the evidence. End with what is still unknown and the next step: usually a script through `youtube-story-studio`, or a title and package through `youtube-channel-manager`.
