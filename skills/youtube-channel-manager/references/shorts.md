@@ -2,7 +2,7 @@
 
 1. Pick moments that work without the episode: a surprise, a fall, a reveal, a strong claim. Give start and end times.
 2. Length: 15 to 40 seconds for a Short, 1 to 2 minutes for a podcast teaser.
-3. For each: the hook in the first 2 seconds, on-screen captions, title, short description, ending. Stop before the payoff so there is a reason to watch the episode.
+3. For each: the hook in the first 2 seconds (start on the action, never on a logo or greeting; `youtube-story-studio` has the hook score), on-screen captions, title, short description, ending. Stop before the payoff so there is a reason to watch the episode.
 4. Cut it:
 
 ```bash
