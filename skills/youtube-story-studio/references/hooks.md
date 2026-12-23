@@ -5,7 +5,8 @@
 Channel data, 1 September to 20 December 2026, the 21 most-viewed videos (vidIQ, read 23 December 2026). Lengths are worked out from average duration and percentage.
 
 - **Under 60 seconds** (12 videos): 590 views, 272 engaged views, 46%. In 7 of the 12, the average view covered 80% or more. That suggests the start loses people and the rest holds.
-- **About 9 minutes or longer, short holds** (3 videos): average view 28 to 82 seconds.
+- **The Giggle Glitch Circuit, full episodes** (8 to 11 minutes): average view 1:22 for Episode 1, 0:34 for Episode 2, 0:28 for Episode 3. This is the first place to fix openings.
+- **Mr. Oops, full episodes 1 and 3** (2 to 3 minutes): average view 0:49 and 0:53, 31% to 35%. Episode 3, The Great Honey Heist, is the most-viewed video.
 - **AI vs AI, quantum episode** (`lVE-A0z5pw4`): 6:42 average view on about 43 minutes. It opens on a concrete threat: "This file is locked... Someone just copied it."
 
 Counts are small, so these are early signs. Refresh them when newer data is available, and compare each new hook with this baseline.
