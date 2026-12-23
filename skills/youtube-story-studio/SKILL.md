@@ -30,7 +30,16 @@ Search demand and competitors in depth belong to `youtube-research`. Titles, thu
 1. **Decide, then write.** Pick the show and idea that fit best, say why in one line, and deliver a full script. Ask first only when a wrong guess would waste the work, such as a full episode for an unclear show.
 2. **Hook first.** Write three different hooks, score them with the table in `hooks.md`, and build the script on the winner.
 3. **Improvising an existing story:** keep its characters, running jokes and ending unless he asks to change them. Show what changed and why. If you have not seen the script or video, ask for it, or label the result as a new story.
-4. **Save** the finished script and song in `stories/<date>-<name>.md` when working in the repo.
+4. **Share in the chat.** Give the whole script and song in the reply. Do not add them to the repo.
+
+## Daily share
+
+One ready-to-make idea a day, complete in the chat: the trend with source and date, the hook, a Short script, and an original song with its music prompt.
+
+- Rotate the shows, and do not repeat an idea, hook type or song theme from the last seven shares.
+- Claim the free daily vidIQ credits, then spend at most 5 credits. With fewer, use free sources and say so.
+- Text only. Do not generate media, publish, or change the repo.
+- If nothing new is trending, say so and write a timeless idea instead.
 
 ## Rules
 

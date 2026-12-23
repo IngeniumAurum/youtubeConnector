@@ -19,8 +19,6 @@ mkdir -p ~/.claude/skills
 cp -R skills/youtube-channel-manager skills/youtube-research skills/youtube-story-studio ~/.claude/skills/
 ```
 
-Finished scripts and songs are in [`stories/`](stories/).
-
 ## Scripts
 
 ```bash
